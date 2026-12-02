@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import re
 import unicodedata
@@ -42,6 +43,12 @@ def _norm(text: str) -> str:
 _SAFE_USER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}$")
 _FACT_LINE = re.compile(r"^- \*\*.+?\*\* \(`(?P<key>[a-z_]+)`\): (?P<value>.*)$")
 PROFILE_HEADER = "# User Profile\n"
+
+
+# Bonus B2: memory decay theo số lượt của user (đồng hồ xác định, không dùng giờ hệ thống).
+DECAY_AFTER_TURNS = 200          # fact không được nhắc lại sau N lượt của user thì xét decay
+DECAY_MIN_HITS = 2               # fact được nhắc >= M lần thì coi là ổn định, không decay
+NEVER_DECAY = {"name", "location", "profession"}   # fact cốt lõi: chỉ đổi bằng correction
 
 
 @dataclass
@@ -130,6 +137,53 @@ class UserProfileStore:
                 self.upsert_fact(user_id, key, value)
                 changed[key] = value
         return changed
+
+    # --- Bonus B2: memory decay ---------------------------------------------
+
+    def _meta_path(self, user_id: str) -> Path:
+        # Cạnh User.md nên dùng chung bảo vệ đường dẫn của path_for.
+        return self.path_for(user_id).with_name("memory_meta.json")
+
+    def _read_meta(self, user_id: str) -> dict:
+        path = self._meta_path(user_id)
+        if not path.exists():
+            return {"turn": 0, "facts": {}}
+        return json.loads(path.read_bytes().decode("utf-8"))
+
+    def _write_meta(self, user_id: str, meta: dict) -> None:
+        path = self._meta_path(user_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(json.dumps(meta, ensure_ascii=False, sort_keys=True).encode("utf-8"))
+
+    def touch(self, user_id: str, keys) -> int:
+        """Tăng đồng hồ một lượt; ghi nhận các fact vừa được nhắc. Trả về lượt hiện tại."""
+
+        meta = self._read_meta(user_id)
+        meta["turn"] += 1
+        for key in keys:
+            old = meta["facts"].get(key, {})
+            meta["facts"][key] = {"last_seen": meta["turn"], "hits": int(old.get("hits", 0)) + 1}
+        self._write_meta(user_id, meta)
+        return meta["turn"]
+
+    def decay(self, user_id: str, after: int = DECAY_AFTER_TURNS, min_hits: int = DECAY_MIN_HITS) -> list[str]:
+        """Xóa fact phụ lâu không được nhắc và chỉ được nhắc ít lần. Trả về các key đã xóa."""
+
+        meta = self._read_meta(user_id)
+        removed: list[str] = []
+        for key, info in list(meta["facts"].items()):
+            if key in NEVER_DECAY:
+                continue
+            if meta["turn"] - int(info["last_seen"]) > after and int(info["hits"]) < min_hits:
+                for line in self.read_text(user_id).splitlines():
+                    match = _FACT_LINE.match(line.strip())
+                    if match and match.group("key") == key:
+                        self.edit_text(user_id, line + "\n", "")
+                        break
+                del meta["facts"][key]
+                removed.append(key)
+        self._write_meta(user_id, meta)
+        return removed
 
 
 _SUBJECT = re.compile(r"(?<!\w)(mình|tôi|em|tớ)(?!\w)", re.IGNORECASE)

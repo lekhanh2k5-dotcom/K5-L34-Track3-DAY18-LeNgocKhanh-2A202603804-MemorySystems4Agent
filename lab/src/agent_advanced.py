@@ -96,6 +96,9 @@ class AdvancedAgent:
         skipped = {k: {"value": v, "confidence": c} for k, (v, c) in scored.items() if c < threshold}
         if updates:
             self.profile_store.update_profile(user_id, updates)
+        # Bonus B2: đồng hồ chạy mỗi lượt của user, kể cả khi không có fact mới.
+        self.profile_store.touch(user_id, updates.keys())
+        decayed = self.profile_store.decay(user_id)
         self.compact_memory.append(key, "user", message)
         prompt_tokens = self._estimate_prompt_context_tokens(user_id, thread_id)
         response = self._offline_response(user_id, thread_id, message)
@@ -105,7 +108,7 @@ class AdvancedAgent:
         )
         self.thread_prompt_tokens[thread_id] = self.thread_prompt_tokens.get(thread_id, 0) + prompt_tokens
         return {"response": response, "prompt_tokens": prompt_tokens, "mode": "offline", "profile_updates": updates,
-                "skipped_low_confidence": skipped}
+                "skipped_low_confidence": skipped, "decayed": decayed}
 
     def _estimate_prompt_context_tokens(self, user_id: str, thread_id: str) -> int:
         """TODO CP3: estimate the context carried into one turn.

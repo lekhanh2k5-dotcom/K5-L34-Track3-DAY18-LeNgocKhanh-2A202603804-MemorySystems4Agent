@@ -1,0 +1,33 @@
+# Bonus B2 - memory decay (offline, khong co secret)
+## 1) Test: python lab/tools/test_lab.py lab/tests/student/test_bonus_decay.py -v
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-8.4.2, pluggy-1.7.0 -- D:\AI20K_VINUNI\phase2\day018\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\AI20K_VINUNI\phase2\day018
+configfile: lab\config\pytest.ini
+collecting ... collected 2 items
+
+lab/tests/student/test_bonus_decay.py::test_minor_fact_decays_but_core_facts_stay PASSED [ 50%]
+lab/tests/student/test_bonus_decay.py::test_repeated_fact_does_not_decay PASSED [100%]
+
+============================== 2 passed in 0.40s ==============================
+
+## 2) Benchmark voi gia tri nop DECAY_AFTER_TURNS=200: xem lab/results/benchmark.txt (giong het truoc khi co B2)
+
+## 3) Thu nghiem tam DECAY_AFTER_TURNS=20 (ban sao repo, khong commit): python lab/src/benchmark.py
+## Standard benchmark
+10 conversation · 101 lượt · 14 câu recall · compact threshold=600, keep=4
+
+| Agent | Agent tokens only | Prompt tokens processed | Cross-session recall | Response quality | Memory growth (bytes) | Compactions |
+|---|---:|---:|---:|---:|---:|---:|
+| Baseline | 2313 | 9948 | 0.000 | 1.50 | 0 | 0 |
+| Advanced | 2422 | 23037 | 0.893 | 4.54 | 554 | 0 |
+
+## Long-Context Stress benchmark
+1 conversation · 16 lượt · 3 câu recall · compact threshold=600, keep=4
+
+| Agent | Agent tokens only | Prompt tokens processed | Cross-session recall | Response quality | Memory growth (bytes) | Compactions |
+|---|---:|---:|---:|---:|---:|---:|
+| Baseline | 2560 | 20959 | 0.000 | 1.50 | 0 | 0 |
+| Advanced | 2577 | 8903 | 1.000 | 5.00 | 398 | 8 |
+
