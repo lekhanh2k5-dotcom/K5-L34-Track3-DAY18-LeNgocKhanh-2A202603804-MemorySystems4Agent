@@ -10,6 +10,7 @@ from memory_store import (
     answer_from_facts,
     estimate_tokens,
     extract_profile_updates,
+    extract_profile_updates_scored,
 )
 from model_provider import build_chat_model
 
@@ -88,7 +89,11 @@ class AdvancedAgent:
         """
 
         key = self._thread_key(user_id, thread_id)
-        updates = extract_profile_updates(message)
+        # Bonus B1: chỉ ghi fact có confidence >= ngưỡng vào User.md.
+        scored = extract_profile_updates_scored(message)
+        threshold = self.config.confidence_threshold
+        updates = {k: v for k, (v, c) in scored.items() if c >= threshold}
+        skipped = {k: {"value": v, "confidence": c} for k, (v, c) in scored.items() if c < threshold}
         if updates:
             self.profile_store.update_profile(user_id, updates)
         self.compact_memory.append(key, "user", message)
@@ -99,7 +104,8 @@ class AdvancedAgent:
             self.thread_tokens.get(thread_id, 0) + estimate_tokens(message) + estimate_tokens(response)
         )
         self.thread_prompt_tokens[thread_id] = self.thread_prompt_tokens.get(thread_id, 0) + prompt_tokens
-        return {"response": response, "prompt_tokens": prompt_tokens, "mode": "offline", "profile_updates": updates}
+        return {"response": response, "prompt_tokens": prompt_tokens, "mode": "offline", "profile_updates": updates,
+                "skipped_low_confidence": skipped}
 
     def _estimate_prompt_context_tokens(self, user_id: str, thread_id: str) -> int:
         """TODO CP3: estimate the context carried into one turn.

@@ -6,7 +6,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from vi_text import find_known_locations, normalize_text, split_sentences
+from vi_text import KNOWN_LOCATIONS, find_known_locations, normalize_text, split_sentences
 
 
 # Schema gợi ý (CHO SẴN): các field mà câu hỏi recall trong `lab/raw-data/` cần tới.
@@ -440,6 +440,50 @@ def extract_profile_updates(message: str) -> dict[str, str]:
         updates["response_style"] = ", ".join(_dedupe(styles))
     return updates
 
+
+
+# ---------------------------------------------------------------------------
+# Bonus B1: confidence cho từng fact
+# ---------------------------------------------------------------------------
+
+_HEDGE = re.compile(
+    r"(?<!\w)(hình như|có lẽ|chắc là|nghe nói|dự định|đang cân nhắc|sắp|tháng sau|năm sau|có thể sẽ)(?!\w)",
+    re.IGNORECASE,
+)
+_KNOWN_LOCATIONS_NORM = {_norm(x) for x in KNOWN_LOCATIONS}
+
+
+def score_fact_confidence(key: str, value: str, sentence: str) -> float:
+    """0.9 cho câu khẳng định; -0.5 nếu câu rào đón/kế hoạch tương lai; -0.2 nếu nơi ở lạ."""
+
+    confidence = 0.9
+    if _HEDGE.search(sentence):
+        confidence -= 0.5
+    if key == "location" and _norm(value) not in _KNOWN_LOCATIONS_NORM:
+        confidence -= 0.2
+    return round(max(0.0, min(1.0, confidence)), 2)
+
+
+def extract_profile_updates_scored(message: str) -> dict[str, tuple[str, float]]:
+    """Như `extract_profile_updates` nhưng chấm confidence theo từng câu.
+
+    Câu sau chỉ ghi đè câu trước khi confidence mới >= confidence cũ, nên câu rào đón
+    không thay mất fact khẳng định đứng cạnh nó. Field danh sách được gộp, lấy confidence thấp hơn.
+    """
+
+    result: dict[str, tuple[str, float]] = {}
+    for sentence in split_sentences(message):
+        for key, value in extract_profile_updates(sentence).items():
+            confidence = score_fact_confidence(key, value, sentence)
+            if key not in result:
+                result[key] = (value, confidence)
+            elif key in LIST_FIELDS:
+                old_value, old_conf = result[key]
+                merged = merge_profile({key: old_value}, {key: value})[key]
+                result[key] = (merged, min(old_conf, confidence))
+            elif confidence >= result[key][1]:
+                result[key] = (value, confidence)
+    return result
 
 def _dedupe(items: list[str]) -> list[str]:
     seen, result = set(), []

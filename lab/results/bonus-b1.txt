@@ -1,0 +1,13 @@
+# Bonus B1 - confidence threshold (offline, khong co secret)
+# lenh: python lab/tools/test_lab.py lab/tests/student/test_bonus_confidence.py -v
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-8.4.2, pluggy-1.7.0 -- D:\AI20K_VINUNI\phase2\day018\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\AI20K_VINUNI\phase2\day018
+configfile: lab\config\pytest.ini
+collecting ... collected 2 items
+
+lab/tests/student/test_bonus_confidence.py::test_confidence_is_scored_per_sentence PASSED [ 50%]
+lab/tests/student/test_bonus_confidence.py::test_threshold_blocks_low_confidence_fact_before_after PASSED [100%]
+
+============================== 2 passed in 0.10s ==============================
