@@ -4,7 +4,7 @@
 
 - Họ và tên: Lê Ngọc Khánh
 - MSSV: 2A202603804
-- Link repo và commit code đã chạy: https://github.com/lekhanh2k5-dotcom/K5-L34-Track3-DAY18-LeNgocKhanh-2A202603804-MemorySystems4Agent @ `99d6c7c` (phần bắt buộc chạy lần đầu ở `8a66aaf`, benchmark giống hệt)
+- Link repo và commit code đã chạy: https://github.com/lekhanh2k5-dotcom/K5-L34-Track3-DAY18-LeNgocKhanh-2A202603804-MemorySystems4Agent @ `2af6735` (phần bắt buộc chạy lần đầu ở `8a66aaf`, benchmark giống hệt)
 - Môi trường: Python 3.12.10, Windows 11, `.venv`, chỉ cài `lab/config/requirements.txt`, chạy offline (không API key).
 - Lệnh chạy từ root:
   ```bash
@@ -40,7 +40,7 @@
 
 ## Hai bảng benchmark CP4
 
-Log: `lab/results/benchmark.txt` (commit `99d6c7c`). Cấu hình mặc định: `compact_threshold_tokens=600`, `compact_keep_messages=4`.
+Log: `lab/results/benchmark.txt` (commit `2af6735`). Cấu hình mặc định: `compact_threshold_tokens=600`, `compact_keep_messages=4`.
 
 **Standard** — 10 conversation · 101 lượt · 14 câu recall
 
@@ -76,7 +76,7 @@ Log: `lab/results/benchmark.txt` (commit `99d6c7c`). Cấu hình mặc định: 
   - Rule-based extraction chỉ nhận diện địa danh trong `KNOWN_LOCATIONS` (có fallback cho cụm viết hoa sau `sống ở/đang ở`), nghề trong một danh sách role cố định, và cách diễn đạt gần các mẫu đã viết; câu nói khác hẳn có thể bị bỏ sót hoặc trích sai.
   - `Notes` của summary chỉ giữ ~60 ký tự đầu của 6 message gần nhất. Ở Stress, bốn chủ đề tin tức (Artemis III, X-59, WMO, BC) **không còn trong summary**; recall vẫn 1.0 vì câu hỏi chỉ hỏi fact hồ sơ. Prompt giảm vì vậy chưa chứng minh summary giữ đủ ngữ cảnh.
   - Recall so khớp chuỗi không kiểm tra ý nghĩa; quality là heuristic tự đặt, ưu ái câu trả lời ngắn có bullet. Token là ước lượng 4 ký tự/token, không phải hóa đơn API.
-- **Năm test cá nhân** (`lab/tests/student/test_agents.py`, dữ liệu ngoài dataset; log `lab/results/pytest-student.txt`: 7 passed gồm 2 test bonus; autograder `pytest-core.txt`: 27 passed; toàn bộ 54 passed):
+- **Năm test cá nhân** (`lab/tests/student/test_agents.py`, dữ liệu ngoài dataset; log `lab/results/pytest-student.txt`: 9 passed gồm 4 test bonus; autograder `pytest-core.txt`: 27 passed; toàn bộ 56 passed):
   1. `test_user_markdown_read_write_edit`: user chưa có file, write/read qua instance mới, edit chỉ thay lần đầu, edit chuỗi không có trả False, `upsert_fact` correction xóa giá trị cũ, chặn `../escape`.
   2. `test_compact_trigger`: compact ≥ 2 lần, giữ đúng 2 message cuối, summary còn tên nói ở lượt đầu và ngắn hơn phần bị thay, thread khác độc lập.
   3. `test_cross_session_recall`: instance mới + thread mới nhớ tên/nơi ở mới/nghề và **không** nhắc Cần Thơ/Vũng Tàu; Baseline nhớ trong thread cũ, quên ở thread mới, không tạo file; user khác không thấy hồ sơ.
@@ -103,15 +103,34 @@ Log: `lab/results/benchmark.txt` (commit `99d6c7c`). Cấu hình mặc định: 
 - Benchmark Standard/Stress không đổi sau khi thêm B1: dataset chỉ có một câu rào đón ("Mình cũng đang cân nhắc thêm confidence threshold vào bonus.") và câu này không sinh fact nào, nên không fact nào bị chặn.
 - Rủi ro: từ khóa rào đón là danh sách cố định. Câu đính chính thật mà có chữ "sắp" hoặc "tháng sau" sẽ bị bỏ, còn rào đón diễn đạt khác thì lọt. Nơi ở thật nhưng không có trong danh sách chỉ được 0.7, sát ngưỡng.
 
-B2 (memory decay) và B3 (live mode) không thực hiện; live mode để nguyên `_maybe_build_langchain_agent` chưa triển khai.
+**B2 — Memory decay có kiểm soát (có thực hiện)** · log riêng: `lab/results/bonus-b2.txt`
 
-**Tự chấm:** C1 5, C2 10, C3 13 (summary mất ngữ cảnh tin tức), C4 10, C5 15, C6 9 (rule-based, phụ thuộc mẫu câu), C7 9, C8 10, C9 5, C10 9 → **≈ 95/100**. Bonus: B1 3, B2 0, B3 0 → **3/10**.
+- Đồng hồ là **số lượt của user**, không dùng giờ hệ thống, nên chạy lại cho kết quả giống nhau. Mỗi lượt `touch()` tăng `turn` lên 1 và ghi `last_seen`, `hits` cho các fact vừa được nhắc. Dữ liệu lưu ở `memory_meta.json` cạnh `User.md`, dùng chung bảo vệ đường dẫn của `path_for`.
+- `decay()` xóa đúng dòng của fact trong `User.md` khi `turn - last_seen > DECAY_AFTER_TURNS` (200) **và** `hits < DECAY_MIN_HITS` (2). `name`, `location`, `profession` không bao giờ decay, chỉ đổi bằng correction. Tham số là hằng số trong `memory_store.py` vì `config.py` thuộc file khóa.
+- `file_size` chỉ đo `User.md`, nên `memory_meta.json` **không** được tính vào cột "Memory growth". Chi phí lưu trữ thật cao hơn số trong bảng.
+- Test (`lab/tests/student/test_bonus_decay.py`, với `after=5`):
+  1. "trà đá" nói 1 lần, sau 6 lượt không nhắc thì bị xóa khỏi `User.md`.
+  2. `name` và `location` vẫn còn.
+  3. Nếu nhắc lại "trà đá" lần 2 trước khi hết hạn, sau 12 lượt vẫn còn.
+  - Kiểm tra test bắt lỗi thật (bản sao repo): bỏ `NEVER_DECAY` → cả 2 test decay fail; bỏ điều kiện `hits` → `test_repeated_fact_does_not_decay` fail.
+- Tác động lên recall:
+
+  | `DECAY_AFTER_TURNS` | Recall Standard | Quality | Memory growth (bytes) | Recall Stress |
+  |---|---:|---:|---:|---:|
+  | 200 (giá trị nộp) | 1.000 | 5.00 | 653 | 1.000 |
+  | 20 (chạy thử tạm, không commit) | 0.893 | 4.54 | 554 | 1.000 |
+
+  Với ngưỡng 20, recall Standard tụt 0.107: `favorite_food` (mì Quảng) và `pet` (corgi) bị xóa ở conv-06, làm 3 câu recall ở conv-08 và conv-10 chỉ còn 0.5. `interests` cũng bị xóa từ conv-03 nhưng không câu recall nào hỏi tới nên không ảnh hưởng điểm. Cả hai fact mì Quảng/corgi **vẫn đúng**, người dùng vẫn nhắc lại ("Buổi trưa mình ăn mì Quảng…", "Con corgi Bơ dạo này…"), nhưng các câu đó không khớp mẫu trích xuất nên không được tính là một lần nhắc. Đây đúng là nguy cơ quên fact còn đúng: decay chỉ an toàn khi việc đếm "được nhắc lại" bắt được mọi cách người dùng nhắc tới fact. Ở giá trị nộp (200) benchmark giống hệt bản không có decay.
+
+B3 (live mode) không thực hiện; live mode để nguyên `_maybe_build_langchain_agent` chưa triển khai.
+
+**Tự chấm:** C1 5, C2 10, C3 13 (summary mất ngữ cảnh tin tức), C4 10, C5 15, C6 9 (rule-based, phụ thuộc mẫu câu), C7 9, C8 10, C9 5, C10 9 → **≈ 95/100**. Bonus: B1 3, B2 3, B3 0 → **6/10**.
 
 ## AI, tài liệu tham khảo và khó khăn
 
 - **Công cụ AI**:
-  - Bản lời giải ban đầu (code CP1–CP5, 4 test cá nhân, nháp báo cáo) và phần bonus B1 do tôi tự viết.
+  - Bản lời giải ban đầu (code CP1–CP5, 4 test cá nhân, nháp báo cáo) và phần bonus B1, B2 do tôi tự viết.
   - Claude Code (Anthropic): áp bản lời giải của tôi vào repo, chạy test và benchmark, đối chiếu số liệu trong báo cáo với output thật (đính chính kích thước profile Standard ~140 token), thử mutation để kiểm tra test bắt lỗi, thử câu ngoài dataset và sửa lỗi correction "chuyển vào", bỏ hai cue gắn dataset, thêm test thứ 5.
-  - Tự kiểm chứng: chạy `check_frozen`, toàn bộ test (54 passed) và benchmark hai lần; đọc lại `User.md`, summary và response của các ca correction/nhiễu.
+  - Tự kiểm chứng: chạy `check_frozen`, toàn bộ test (56 passed) và benchmark hai lần; đọc lại `User.md`, summary và response của các ca correction/nhiễu.
 - **Tài liệu**: `docs/contracts.md`, `docs/CHECKPOINTS.md`, `docs/student_guide.md`, helper `vi_text.py`.
 - **Khó khăn**: phân biệt correction/nhiễu bằng rule (một câu chứa cả giá trị cũ lẫn mới) và câu hỏi tiếng Việt không có dấu `?`; xử lý bằng cách xét ứng viên theo từng mệnh đề, cue ngay trước ứng viên và danh sách phủ định/nhiễu. Trade-off còn lại: nạp profile mọi lượt tốn prompt ở hội thoại ngắn để đổi lấy recall chéo phiên.
