@@ -4,7 +4,7 @@
 
 - Họ và tên: Lê Ngọc Khánh
 - MSSV: 2A202603804
-- Link repo và commit code đã chạy: https://github.com/lekhanh2k5-dotcom/K5-L34-Track3-DAY18-LeNgocKhanh-2A202603804-MemorySystems4Agent @ `8a66aaf`
+- Link repo và commit code đã chạy: https://github.com/lekhanh2k5-dotcom/K5-L34-Track3-DAY18-LeNgocKhanh-2A202603804-MemorySystems4Agent @ `99d6c7c` (phần bắt buộc chạy lần đầu ở `8a66aaf`, benchmark giống hệt)
 - Môi trường: Python 3.12.10, Windows 11, `.venv`, chỉ cài `lab/config/requirements.txt`, chạy offline (không API key).
 - Lệnh chạy từ root:
   ```bash
@@ -40,7 +40,7 @@
 
 ## Hai bảng benchmark CP4
 
-Log: `lab/results/benchmark.txt` (commit `8a66aaf`). Cấu hình mặc định: `compact_threshold_tokens=600`, `compact_keep_messages=4`.
+Log: `lab/results/benchmark.txt` (commit `99d6c7c`). Cấu hình mặc định: `compact_threshold_tokens=600`, `compact_keep_messages=4`.
 
 **Standard** — 10 conversation · 101 lượt · 14 câu recall
 
@@ -76,7 +76,7 @@ Log: `lab/results/benchmark.txt` (commit `8a66aaf`). Cấu hình mặc định: 
   - Rule-based extraction chỉ nhận diện địa danh trong `KNOWN_LOCATIONS` (có fallback cho cụm viết hoa sau `sống ở/đang ở`), nghề trong một danh sách role cố định, và cách diễn đạt gần các mẫu đã viết; câu nói khác hẳn có thể bị bỏ sót hoặc trích sai.
   - `Notes` của summary chỉ giữ ~60 ký tự đầu của 6 message gần nhất. Ở Stress, bốn chủ đề tin tức (Artemis III, X-59, WMO, BC) **không còn trong summary**; recall vẫn 1.0 vì câu hỏi chỉ hỏi fact hồ sơ. Prompt giảm vì vậy chưa chứng minh summary giữ đủ ngữ cảnh.
   - Recall so khớp chuỗi không kiểm tra ý nghĩa; quality là heuristic tự đặt, ưu ái câu trả lời ngắn có bullet. Token là ước lượng 4 ký tự/token, không phải hóa đơn API.
-- **Năm test cá nhân** (`lab/tests/student/test_agents.py`, dữ liệu ngoài dataset; log `lab/results/pytest-student.txt`: 5 passed; autograder `pytest-core.txt`: 27 passed; toàn bộ 52 passed):
+- **Năm test cá nhân** (`lab/tests/student/test_agents.py`, dữ liệu ngoài dataset; log `lab/results/pytest-student.txt`: 7 passed gồm 2 test bonus; autograder `pytest-core.txt`: 27 passed; toàn bộ 54 passed):
   1. `test_user_markdown_read_write_edit`: user chưa có file, write/read qua instance mới, edit chỉ thay lần đầu, edit chuỗi không có trả False, `upsert_fact` correction xóa giá trị cũ, chặn `../escape`.
   2. `test_compact_trigger`: compact ≥ 2 lần, giữ đúng 2 message cuối, summary còn tên nói ở lượt đầu và ngắn hơn phần bị thay, thread khác độc lập.
   3. `test_cross_session_recall`: instance mới + thread mới nhớ tên/nơi ở mới/nghề và **không** nhắc Cần Thơ/Vũng Tàu; Baseline nhớ trong thread cũ, quên ở thread mới, không tạo file; user khác không thấy hồ sơ.
@@ -87,14 +87,31 @@ Log: `lab/results/benchmark.txt` (commit `8a66aaf`). Cấu hình mặc định: 
 
 ## Bonus và tự đánh giá
 
-- Bonus: không thực hiện (B1–B3 = 0/10). Live mode để nguyên `_maybe_build_langchain_agent` chưa triển khai.
-- Tự chấm phần bắt buộc: C1 5, C2 10, C3 13 (summary mất ngữ cảnh tin tức), C4 10, C5 15, C6 9 (rule-based, phụ thuộc mẫu câu), C7 9, C8 10, C9 5, C10 9 → **≈ 95/100**, bonus **0/10**.
+**B1 — Confidence threshold (có thực hiện)** · log riêng: `lab/results/bonus-b1.txt`
+
+- `score_fact_confidence`: câu khẳng định 0.9; trừ 0.5 nếu câu có từ rào đón hoặc kế hoạch tương lai (`hình như`, `có lẽ`, `chắc là`, `nghe nói`, `dự định`, `đang cân nhắc`, `sắp`, `tháng sau`, `năm sau`, `có thể sẽ`); trừ 0.2 nếu nơi ở không nằm trong `KNOWN_LOCATIONS`.
+- `extract_profile_updates_scored` chấm theo **từng câu**. Câu sau chỉ ghi đè khi confidence mới ≥ confidence cũ, nên trong "Mình sống ở Huế. Hình như sắp chuyển sang sống ở Hà Nội.", Huế (0.9) được giữ, Hà Nội (0.4) không thay. `extract_profile_updates` giữ nguyên interface cũ.
+- `AdvancedAgent` chỉ ghi fact có confidence ≥ `config.confidence_threshold` (mặc định 0.7, chỉnh qua `PROFILE_CONFIDENCE_THRESHOLD`). Fact bị bỏ được trả về trong `skipped_low_confidence`.
+- Đối chứng (`lab/tests/student/test_bonus_confidence.py`): cùng hai câu "Mình đang sống ở Huế." rồi "Tháng sau mình chuyển sang sống ở Hà Nội.":
+
+  | | threshold = 0.0 (trước) | threshold = 0.7 (sau) |
+  |---|---|---|
+  | Nơi ở trả lời ở thread mới | Hà Nội (sai, chỉ là kế hoạch) | Huế |
+  | `skipped_low_confidence` | — | `location: Hà Nội, 0.4` |
+
+- Kiểm tra test bắt lỗi thật: bỏ bước lọc theo ngưỡng (trên bản sao repo) → `test_threshold_blocks_low_confidence_fact_before_after` fail.
+- Benchmark Standard/Stress không đổi sau khi thêm B1: dataset chỉ có một câu rào đón ("Mình cũng đang cân nhắc thêm confidence threshold vào bonus.") và câu này không sinh fact nào, nên không fact nào bị chặn.
+- Rủi ro: từ khóa rào đón là danh sách cố định. Câu đính chính thật mà có chữ "sắp" hoặc "tháng sau" sẽ bị bỏ, còn rào đón diễn đạt khác thì lọt. Nơi ở thật nhưng không có trong danh sách chỉ được 0.7, sát ngưỡng.
+
+B2 (memory decay) và B3 (live mode) không thực hiện; live mode để nguyên `_maybe_build_langchain_agent` chưa triển khai.
+
+**Tự chấm:** C1 5, C2 10, C3 13 (summary mất ngữ cảnh tin tức), C4 10, C5 15, C6 9 (rule-based, phụ thuộc mẫu câu), C7 9, C8 10, C9 5, C10 9 → **≈ 95/100**. Bonus: B1 3, B2 0, B3 0 → **3/10**.
 
 ## AI, tài liệu tham khảo và khó khăn
 
 - **Công cụ AI**:
-  - Bản lời giải ban đầu (code CP1–CP5, 4 test cá nhân, nháp báo cáo) do tôi tự viết.
+  - Bản lời giải ban đầu (code CP1–CP5, 4 test cá nhân, nháp báo cáo) và phần bonus B1 do tôi tự viết.
   - Claude Code (Anthropic): áp bản lời giải của tôi vào repo, chạy test và benchmark, đối chiếu số liệu trong báo cáo với output thật (đính chính kích thước profile Standard ~140 token), thử mutation để kiểm tra test bắt lỗi, thử câu ngoài dataset và sửa lỗi correction "chuyển vào", bỏ hai cue gắn dataset, thêm test thứ 5.
-  - Tự kiểm chứng: chạy `check_frozen`, toàn bộ test (52 passed) và benchmark hai lần; đọc lại `User.md`, summary và response của các ca correction/nhiễu.
+  - Tự kiểm chứng: chạy `check_frozen`, toàn bộ test (54 passed) và benchmark hai lần; đọc lại `User.md`, summary và response của các ca correction/nhiễu.
 - **Tài liệu**: `docs/contracts.md`, `docs/CHECKPOINTS.md`, `docs/student_guide.md`, helper `vi_text.py`.
 - **Khó khăn**: phân biệt correction/nhiễu bằng rule (một câu chứa cả giá trị cũ lẫn mới) và câu hỏi tiếng Việt không có dấu `?`; xử lý bằng cách xét ứng viên theo từng mệnh đề, cue ngay trước ứng viên và danh sách phủ định/nhiễu. Trade-off còn lại: nạp profile mọi lượt tốn prompt ở hội thoại ngắn để đổi lấy recall chéo phiên.
